@@ -176,8 +176,8 @@ function switchLanguage() {
   }
 
   setLang(nextLanguage)
-  // Keep the mounted form. Vue Router treats locale aliases as the same route.
-  if (route.name === 'contact') return router.push({ ...target, force: true })
+  // Preserve the form or estimate picker. Vue Router treats locale aliases as the same route.
+  if (route.name === 'contact' || route.name === 'services') return router.push({ ...target, force: true })
   window.location.assign(router.resolve(target).href)
 }
 

@@ -449,6 +449,8 @@ export default {
     quotedSeparately: 'Quoted separately',
     pricingNote:      'Starting prices cover the listed scope. Additional features are quoted separately. Hosting, maintenance, and third-party fees are separate.',
     perMonth:         '/ month',
+    estimateOnce:     'One-time estimate',
+    estimateMonthly:  'Monthly estimate',
     bestFor:          'Best for',
     included:         'What is included',
     timeline:         'Typical timeline',

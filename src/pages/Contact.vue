@@ -31,11 +31,13 @@
                 <span>{{ service.quoteOnly ? t('servicesPage.quotedSeparately') : `€${service.basePrice.toLocaleString()}` }}<template v-if="service.priceUnit === 'month'"> {{ t('servicesPage.perMonth') }}</template></span>
               </li>
               <li v-for="addon in estimate.addons" :key="addon.id">
-                <span>+ {{ addon.label }}</span><span>€{{ addon.price.toLocaleString() }}</span>
+                <span>+ {{ addon.label }}</span><span>€{{ addon.price.toLocaleString() }}<template v-if="addon.priceUnit === 'month'"> {{ t('servicesPage.perMonth') }}</template></span>
               </li>
             </ul>
             <p v-if="estimate.discount">{{ t('contact.bundleDiscount') }}: −{{ estimate.discount.percent }}%</p>
-            <p v-if="estimate.total > 0" class="estimate-total">{{ t('servicesPage.basePrice') }}: ~€{{ estimate.total.toLocaleString() }}</p>
+            <p v-for="amount in estimate.amounts" :key="amount.period" :data-billing-period="amount.period" class="estimate-total">
+              {{ t(amount.period === 'month' ? 'servicesPage.estimateMonthly' : 'servicesPage.estimateOnce') }}: ~€{{ amount.total.toLocaleString() }}
+            </p>
             <p v-if="estimate.hasQuoteOnly">{{ t('contact.quoteOnlyNote') }}</p>
             <p>{{ t('servicesPage.pricingNote') }}</p>
           </section>
@@ -90,7 +92,7 @@
 
             <label class="consent-row">
               <input v-model="form.consent" type="checkbox" required />
-              <span>{{ t('contact.consent') }} <RouterLink to="/privacy" class="text-accent underline-offset-2 hover:underline">{{ t('contact.privacyLink') }}</RouterLink>.</span>
+              <span>{{ t('contact.consent') }} <RouterLink :to="localizedPath('/privacy')" class="text-accent underline-offset-2 hover:underline">{{ t('contact.privacyLink') }}</RouterLink>.</span>
             </label>
 
             <!-- Error message -->
@@ -210,7 +212,7 @@ import { useJsonLd, breadcrumbSchema } from '../composables/Usejsonld.js'
 import { useServices, calculateEstimate } from '../data/services.js'
 
 useFadeUp()
-const { t } = useLanguage()
+const { t, localizedPath } = useLanguage()
 useSeo(() => ({
   title:       t('seo.contact.title'),
   description: t('seo.contact.description'),
@@ -232,8 +234,10 @@ function queryIds(value) {
     .filter(Boolean)
 }
 
+// The cached form still observes the route while the privacy policy is open.
+const enquiryQuery = computed((previous) => route.name === 'contact' ? route.query : previous ?? {})
 const estimate = computed(() => calculateEstimate(
-  SERVICES.value, queryIds(route.query.services), queryIds(route.query.addons)
+  SERVICES.value, queryIds(enquiryQuery.value.services), queryIds(enquiryQuery.value.addons)
 ))
 const hasEstimate = computed(() => estimate.value.services.length > 0)
 const estimateMessage = computed(() => {
