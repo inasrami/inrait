@@ -8,7 +8,7 @@ import { languageGuard, routes } from '../src/router/index.js'
 
 vi.mock('@unhead/vue', () => ({ useHead: () => {} }))
 vi.mock('../src/composables/useSeo.js', () => ({ useSeo: () => {} }))
-vi.mock('../src/composables/Usejsonld.js', () => ({ useJsonLd: () => {}, breadcrumbSchema: () => ({}) }))
+vi.mock('../src/composables/Usejsonld.js', () => ({ useJsonLd: () => {}, breadcrumbSchema: () => ({}), serviceListSchema: () => ({}) }))
 vi.mock('../src/composables/useFadeUp.js', () => ({ useFadeUp: () => {} }))
 vi.mock('../src/composables/useScrollScenes.js', () => ({ useScrollScenes: () => {} }))
 vi.mock('../src/components/SiteLoader.vue', () => ({ default: { template: '<div />' } }))
@@ -20,10 +20,10 @@ vi.mock('../src/components/WhatsappButton.vue', () => ({ default: { template: '<
 const { t, setLang } = useLanguage()
 let app, router, host
 const settle = async () => { await nextTick(); await new Promise(resolve => setTimeout(resolve, 0)); await nextTick() }
-async function mount(query = '?services=website&addons=website-i18n') {
+async function mount(query = '?services=website&addons=website-i18n', path = '/contact') {
   router = createRouter({ history: createMemoryHistory(), routes })
   router.beforeEach(languageGuard)
-  await router.push(`/contact${query}`)
+  await router.push(`${path}${query}`)
   host = document.createElement('div')
   document.body.append(host)
   app = createApp(App).use(router)
@@ -37,8 +37,8 @@ async function input(selector, value, event = 'input') {
   field.dispatchEvent(new Event(event, { bubbles: true }))
   await nextTick()
 }
-async function changeLanguage(language) {
-  const targetPath = language === 'bg' ? '/bg/contact' : '/contact'
+async function changeLanguage(language, path = '/contact') {
+  const targetPath = language === 'bg' ? `/bg${path}` : path
   const label = language === 'bg' ? 'Bulgarian' : 'English'
   host.querySelector(`button[aria-label="Switch to ${label}"]`).click()
   await vi.waitFor(() => expect(router.currentRoute.value.path).toBe(targetPath))
@@ -96,6 +96,45 @@ describe('bilingual contact journey', () => {
     expect(host.querySelector('#project-message').value).toBe('Please keep this direct enquiry.')
     expect(host.querySelector('.estimate-summary')).toBeNull()
   })
+  it('keeps the form, budget and estimate after reading the privacy policy and going back', async () => {
+    await mount()
+    await changeLanguage('bg')
+    const originalForm = host.querySelector('form')
+    await input('#contact-name', 'Test Customer')
+    await input('#project-budget', 'budget-0', 'change')
+    await input('#project-message', 'Retain this enquiry after reading the policy.')
+    await input('input[type=checkbox]', true, 'change')
+    host.querySelector('form a').click()
+    await vi.waitFor(() => {
+      expect(router.currentRoute.value.path).toBe('/bg/privacy')
+      expect(host.querySelector('#project-message')).toBeNull()
+    })
+    router.back()
+    await vi.waitFor(() => expect(host.querySelector('#project-message')).not.toBeNull())
+    expect(router.currentRoute.value.path).toBe('/bg/contact')
+    expect(host.querySelector('form')).toBe(originalForm)
+    expect(host.querySelector('#contact-name').value).toBe('Test Customer')
+    expect(host.querySelector('#project-budget').value).toBe('budget-0')
+    expect(host.querySelector('#project-message').value).toBe('Retain this enquiry after reading the policy.')
+    expect(host.querySelector('input[type=checkbox]').checked).toBe(true)
+    expect(host.querySelector('.estimate-total').textContent).toContain('689.99')
+  })
+  it('does not keep personal details after leaving the enquiry and policy', async () => {
+    await mount()
+    await input('#contact-name', 'Test Customer')
+    await input('#project-message', 'Do not keep this after leaving the enquiry.')
+    host.querySelector('form a').click()
+    await vi.waitFor(() => {
+      expect(router.currentRoute.value.path).toBe('/privacy')
+      expect(host.querySelector('#project-message')).toBeNull()
+    })
+    await router.push('/services')
+    await vi.waitFor(() => expect(host.querySelector('#onepager')).not.toBeNull())
+    await router.push('/contact')
+    await vi.waitFor(() => expect(host.querySelector('#project-message')).not.toBeNull())
+    expect(host.querySelector('#contact-name').value).toBe('')
+    expect(host.querySelector('#project-message').value).toBe('')
+  })
   it('keeps a failed submission, then clears personal data on success without sending real email', async () => {
     await mount()
     await input('#contact-name', 'Test Customer')
@@ -117,6 +156,24 @@ describe('bilingual contact journey', () => {
     await changeLanguage('en')
     expect(host.querySelector('#project-message').value).toBe('')
     expect(host.querySelector('button[type=submit]').disabled).toBe(true)
+  })
+})
+
+describe('bilingual services selection', () => {
+  it('keeps selected services and add-ons through both language switches and the quote link', async () => {
+    await mount('', '/services')
+    host.querySelector('#onepager .card-header').click()
+    host.querySelector('#onepager .addon-chip').click()
+    const quote = () => host.querySelector('a[href*="services=onepager"][href*="addons=one-i18n"]')
+    for (const language of ['bg', 'en']) {
+      await changeLanguage(language, '/services')
+      expect(host.querySelector('#onepager .card-header').getAttribute('aria-pressed')).toBe('true')
+      expect(host.querySelector('#onepager .addon-chip').getAttribute('aria-pressed')).toBe('true')
+      expect(quote()).not.toBeNull()
+    }
+    quote().click()
+    await vi.waitFor(() => expect(host.querySelector('.estimate-total')?.textContent).toContain('389.99'))
+    expect(router.currentRoute.value.query).toEqual({ services: 'onepager', addons: 'one-i18n' })
   })
 })
 

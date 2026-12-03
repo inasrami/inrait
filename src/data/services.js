@@ -60,7 +60,11 @@ const HERO_FLAGS = {
 // Services billed on a recurring basis instead of a one-off project price
 export const PRICE_UNITS = {
   social: 'month',
+  marketing: 'month',
 }
+
+// Only add-ons explicitly described as monthly have recurring prices.
+const MONTHLY_ADDON_IDS = new Set(['mkt-strategy', 'mkt-reporting'])
 
 const ICONS = {
   onepager:    '<rect x="5" y="3" width="14" height="18" rx="2"/><path d="M9 8h6M9 12h6M9 16h3"/>',
@@ -114,6 +118,7 @@ export function buildServices(translate) {
         id:    ADDON_IDS[key]?.[i],
         label: addon.label,
         price: ADDON_PRICES[key]?.[i],
+        priceUnit: MONTHLY_ADDON_IDS.has(ADDON_IDS[key]?.[i]) ? 'month' : null,
       })).filter(a => a.id),
     }
   }).filter(Boolean)
@@ -145,10 +150,21 @@ export function calculateEstimate(catalogue, serviceIds = [], addonIds = []) {
   const services = catalogue.filter(service => serviceIds.includes(service.id))
   const addons = services.flatMap(service => service.addons)
     .filter(addon => addonIds.includes(addon.id))
-  const subtotal = services.reduce((total, service) => total + (service.basePrice ?? 0), 0)
-    + addons.reduce((total, addon) => total + addon.price, 0)
   const discount = getBundleDiscount(services.filter(service => service.basePrice !== null).length)
-  const total = subtotal - (discount ? Math.round(subtotal * discount.percent / 100) : 0)
-  return { services, addons, subtotal, discount, total,
+  const lines = [
+    ...services.map(service => ({ price: service.basePrice ?? 0, priceUnit: service.priceUnit })),
+    ...addons,
+  ]
+  const amounts = ['once', 'month'].map(period => {
+    const cents = lines.reduce((sum, line) =>
+      (line.priceUnit ?? 'once') === period ? sum + Math.round(line.price * 100) : sum, 0)
+    // Keep the existing whole-euro discount rounding, independently per billing period.
+    const discountCents = discount ? Math.round(cents * discount.percent / 10_000) * 100 : 0
+    return { period, subtotal: cents / 100, total: (cents - discountCents) / 100 }
+  }).filter(amount => amount.subtotal > 0)
+
+  return { services, addons, discount, amounts,
+    subtotal: amounts.length > 1 ? null : amounts[0]?.subtotal ?? 0,
+    total: amounts.length > 1 ? null : amounts[0]?.total ?? 0,
     hasQuoteOnly: services.some(service => service.quoteOnly) }
 }

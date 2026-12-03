@@ -4,10 +4,12 @@
     <ScrollProgress v-if="!isAdminRoute" />
     <AppNav v-if="!isAdminRoute" />
 
-    <RouterView v-slot="{ Component }">
+    <RouterView v-slot="{ Component, route: page }">
       <Transition name="page" mode="out-in">
-        <!-- Keep the contact draft alive when switching locale aliases. -->
-        <component :is="Component" :key="$route.name === 'contact' ? 'contact' : $route.fullPath" />
+        <!-- Cache the contact form only while the visitor is in the enquiry or its privacy policy. -->
+        <KeepAlive :include="page.name === 'contact' || page.name === 'privacy' ? 'Contact' : []">
+          <component :is="Component" :key="['contact', 'services'].includes(page.name) ? page.name : page.fullPath" />
+        </KeepAlive>
       </Transition>
     </RouterView>
 

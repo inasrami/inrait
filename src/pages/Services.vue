@@ -36,11 +36,14 @@
               </div>
             </div>
           </div>
-          <div class="flex items-center gap-3">
-            <span class="text-[13px] text-black/45 line-through">€{{ subtotal.toLocaleString() }}</span>
-            <span class="font-display text-[30px] text-black leading-none" style="letter-spacing:0.02em;">
-              €{{ discountedTotal.toLocaleString() }}
-            </span>
+          <div class="flex flex-wrap items-center gap-x-4 gap-y-2">
+            <div v-for="amount in estimate.amounts" :key="amount.period" :data-billing-period="amount.period">
+              <div class="text-[11px] text-black/60">{{ t(amount.period === 'month' ? 'servicesPage.estimateMonthly' : 'servicesPage.estimateOnce') }}</div>
+              <span class="mr-2 text-[13px] text-black/45 line-through">€{{ amount.subtotal.toLocaleString() }}</span>
+              <span class="font-display text-[26px] text-black leading-none" style="letter-spacing:0.02em;">
+                €{{ amount.total.toLocaleString() }}
+              </span>
+            </div>
             <span class="banner-pct">-{{ currentDiscount.percent }}%</span>
           </div>
         </div>
@@ -125,7 +128,7 @@
                 >
                   <span class="addon-chip-mark">{{ isAddonSelected(addon.id) ? '✓' : '+' }}</span>
                   <span class="addon-chip-label">{{ addon.label }}</span>
-                  <span class="addon-chip-price">€{{ addon.price }}</span>
+                  <span class="addon-chip-price">€{{ addon.price }}<template v-if="addon.priceUnit === 'month'"> {{ t('servicesPage.perMonth') }}</template></span>
                 </button>
               </div>
             </div>
@@ -198,16 +201,17 @@
             </span>
           </div>
 
-          <div class="flex items-center gap-4">
-            <div class="text-right">
-              <div v-if="currentDiscount" class="flex items-center gap-2 justify-end mb-0.5">
-                <span class="text-[11px] text-text-dim line-through">€{{ subtotal.toLocaleString() }}</span>
-                <span class="discount-badge">-{{ currentDiscount.percent }}%</span>
+          <div class="flex flex-wrap items-center gap-x-4 gap-y-2">
+            <div class="flex flex-wrap items-center gap-x-4 gap-y-2 text-right">
+              <span v-if="currentDiscount" class="discount-badge">-{{ currentDiscount.percent }}%</span>
+              <div v-for="amount in estimate.amounts" :key="amount.period" :data-billing-period="amount.period">
+                <div class="font-display text-[28px] leading-none text-accent" style="letter-spacing:0.02em;">
+                  ~€{{ amount.total.toLocaleString() }}
+                </div>
+                <div class="text-[9px] text-text-dim mt-0.5 uppercase tracking-widest">
+                  {{ t(amount.period === 'month' ? 'servicesPage.estimateMonthly' : 'servicesPage.estimateOnce') }}
+                </div>
               </div>
-              <div v-if="discountedTotal > 0" class="font-display text-[28px] leading-none text-accent" style="letter-spacing:0.02em;">
-                ~€{{ discountedTotal.toLocaleString() }}
-              </div>
-              <div v-if="discountedTotal > 0" class="text-[9px] text-text-dim mt-0.5 uppercase tracking-widest">{{ t('servicesPage.estimate') }}</div>
               <div v-if="hasQuoteOnlySelection" class="summary-quoted-total">{{ t('servicesPage.quotedSeparately') }}</div>
             </div>
             <RouterLink
@@ -292,9 +296,7 @@ function toggleDetails(id) {
 }
 
 const estimate = computed(() => calculateEstimate(SERVICES.value, selectedServices.value, selectedAddons.value))
-const subtotal = computed(() => estimate.value.subtotal)
 const currentDiscount = computed(() => estimate.value.discount)
-const discountedTotal = computed(() => estimate.value.total)
 
 const hasSelection = computed(() =>
   selectedServices.value.length > 0 || selectedAddons.value.length > 0
