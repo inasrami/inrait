@@ -169,15 +169,16 @@ function handleLogoClick() {
 
 function switchLanguage() {
   const nextLanguage = isBG.value ? 'en' : 'bg'
-  const nextPath = localizedPath(route.path, nextLanguage)
-  const nextUrl = router.resolve({
-    path: nextPath,
+  const target = {
+    path: localizedPath(route.path, nextLanguage),
     query: route.query,
     hash: route.hash,
-  }).href
+  }
 
   setLang(nextLanguage)
-  window.location.assign(nextUrl)
+  // Keep the mounted form. Vue Router treats locale aliases as the same route.
+  if (route.name === 'contact') return router.push({ ...target, force: true })
+  window.location.assign(router.resolve(target).href)
 }
 
 onMounted(() => {

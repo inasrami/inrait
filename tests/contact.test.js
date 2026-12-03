@@ -2,9 +2,9 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { createApp, nextTick } from 'vue'
 import { createMemoryHistory, createRouter } from 'vue-router'
 import App from '../src/App.vue'
-import Contact from '../src/pages/Contact.vue'
 import { useLanguage } from '../src/composables/useLanguage.js'
 import { buildServices, calculateEstimate } from '../src/data/services.js'
+import { languageGuard, routes } from '../src/router/index.js'
 
 vi.mock('@unhead/vue', () => ({ useHead: () => {} }))
 vi.mock('../src/composables/useSeo.js', () => ({ useSeo: () => {} }))
@@ -12,7 +12,6 @@ vi.mock('../src/composables/Usejsonld.js', () => ({ useJsonLd: () => {}, breadcr
 vi.mock('../src/composables/useFadeUp.js', () => ({ useFadeUp: () => {} }))
 vi.mock('../src/composables/useScrollScenes.js', () => ({ useScrollScenes: () => {} }))
 vi.mock('../src/components/SiteLoader.vue', () => ({ default: { template: '<div />' } }))
-vi.mock('../src/components/AppNav.vue', () => ({ default: { template: '<div />' } }))
 vi.mock('../src/components/AppFooter.vue', () => ({ default: { template: '<div />' } }))
 vi.mock('../src/components/ScrollProgress.vue', () => ({ default: { template: '<div />' } }))
 vi.mock('../src/components/CookieBanner.vue', () => ({ default: { template: '<div />' } }))
@@ -22,10 +21,8 @@ const { t, setLang } = useLanguage()
 let app, router, host
 const settle = async () => { await nextTick(); await new Promise(resolve => setTimeout(resolve, 0)); await nextTick() }
 async function mount(query = '?services=website&addons=website-i18n') {
-  router = createRouter({ history: createMemoryHistory(), routes: [
-    { path: '/privacy', component: { template: '<div />' } },
-    { path: '/contact', alias: '/bg/contact', name: 'contact', component: Contact },
-  ] })
+  router = createRouter({ history: createMemoryHistory(), routes })
+  router.beforeEach(languageGuard)
   await router.push(`/contact${query}`)
   host = document.createElement('div')
   document.body.append(host)
@@ -41,8 +38,10 @@ async function input(selector, value, event = 'input') {
   await nextTick()
 }
 async function changeLanguage(language) {
-  setLang(language)
-  await router.push({ path: language === 'bg' ? '/bg/contact' : '/contact', query: router.currentRoute.value.query })
+  const targetPath = language === 'bg' ? '/bg/contact' : '/contact'
+  const label = language === 'bg' ? 'Bulgarian' : 'English'
+  host.querySelector(`button[aria-label="Switch to ${label}"]`).click()
+  await vi.waitFor(() => expect(router.currentRoute.value.path).toBe(targetPath))
   await settle()
 }
 beforeEach(() => { setLang('en'); window.emailjs = { send: vi.fn().mockResolvedValue({ status: 200 }) } })
@@ -50,7 +49,7 @@ afterEach(() => { app?.unmount(); host?.remove(); delete window.emailjs; vi.rest
 
 describe('bilingual contact journey', () => {
   it('preserves every customer field and the same form instance through EN → BG → EN', async () => {
-    await mount()
+    await mount('?services=website&addons=website-i18n#project-message')
     const originalForm = host.querySelector('form')
     await input('#contact-name', 'Test Customer')
     await input('#contact-email', 'customer@example.com')
@@ -61,6 +60,8 @@ describe('bilingual contact journey', () => {
     await input('input[type=checkbox]', true, 'change')
     for (const language of ['bg', 'en']) {
       await changeLanguage(language)
+      expect(router.currentRoute.value.query).toEqual({ services: 'website', addons: 'website-i18n' })
+      expect(router.currentRoute.value.hash).toBe('#project-message')
       expect(host.querySelector('form')).toBe(originalForm)
       expect(host.querySelector('#contact-name').value).toBe('Test Customer')
       expect(host.querySelector('#contact-email').value).toBe('customer@example.com')
